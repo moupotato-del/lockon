@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>音声メモ＆自動Q&A</title>
+<style>
+  :root {
+    --bg: #111113;
+    --card: #1b1b1f;
+    --card2: #242429;
+    --text: #f2f2f7;
+    --sub: #98989f;
+    --rec: #e05252;
+    --ok: #32d74b;
+    --warn: #ffd60a;
+    --ans: #64d2ff;
+    --border: #2e2e35;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif; }
+  body { background: var(--bg); color: var(--text); height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+
+  /* 暗転モード */
+  body.stealth { background: #000; }
+  body.stealth .app { opacity: 0.03; }
+  body.stealth #stealthHint { display: block; }
+  #stealthHint {
+    display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    color: #262626; font-size: 13px; pointer-events: none; z-index: 50;
+  }
+
+  .app { display: flex; flex-direction: column; height: 100%; max-width: 720px; width: 100%; margin: 0 auto; padding: 12px; gap: 10px; }
+
+  /* 上部コントロールバー（自然でわかりやすいサイズ感） */
+  .header {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    padding-bottom: 8px; border-bottom: 1px solid var(--border);
+  }
+  .left-controls { display: flex; align-items: center; gap: 10px; }
+
+  /* わかりやすいけど控えめな録音ボタン */
+  #recBtn {
+    background: var(--card2);
+    color: var(--text);
+    border: 1px solid #3a3a42;
+    padding: 7px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.18s;
+  }
+  #recBtn:hover { background: #2c2c33; }
+  #recBtn .btn-icon { color: var(--rec); font-size: 11px; }
+  #recBtn.active {
+    background: rgba(224, 82, 82, 0.14);
+    border-color: rgba(224, 82, 82, 0.45);
+    color: #ff8a8a;
+  }
+
+  /* 小さな「録音中」バッジ */
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    color: var(--sub);
+    background: var(--card);
+    border: 1px solid var(--border);
+    padding: 3px 8px;
+    border-radius: 999px;
+  }
+  .status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #555;
+  }
+  .status-pill.active {
+    color: #e59898;
+    border-color: rgba(224, 82, 82, 0.35);
+  }
+  .status-pill.active .status-dot {
+    background: var(--rec);
+    animation: blink 1.4s infinite;
+  }
+  @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+
+  .right-controls { display: flex; align-items: center; gap: 6px; }
+  .net-badge { font-size: 11px; padding: 3px 8px; border-radius: 999px; background: var(--card); border: 1px solid var(--border); color: var(--sub); }
+  .net-online { color: var(--ok); }
+  .net-offline { color: var(--warn); }
+
+  .btn-chip {
+    background: var(--card2); color: var(--text); border: 1px solid var(--border);
+    padding: 6px 10px; border-radius: 8px; font-size: 12px; cursor: pointer;
+  }
+
+  /* 2分割パネル */
+  .panels { flex: 1; display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 10px; min-height: 0; }
+  @media (max-width: 660px) {
+    .panels { grid-template-columns: 1fr; grid-template-rows: 1.25fr 0.75fr; }
+  }
+
+  .panel {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 12px; display: flex; flex-direction: column; min-height: 0;
+  }
+  .panel-title { font-size: 13px; font-weight: bold; margin-bottom: 8px; color: #d1d1d6; display: flex; justify-content: space-between; }
+  .scroll-box { flex: 1; overflow-y: auto; font-size: 13px; line-height: 1.55; padding-right: 4px; }
+
+  .summary-card { background: var(--card2); border-radius: 8px; padding: 10px; margin-bottom: 10px; white-space: pre-wrap; font-size: 12px; color: #e5e5ea; }
+
+  /* Q&Aカード */
+  .qa-card {
+    background: var(--card2); border-radius: 10px; padding: 10px; margin-bottom: 10px;
+    border-left: 3px solid var(--ans);
+  }
+  .qa-time { font-size: 10.5px; color: var(--sub); margin-bottom: 4px; }
+  .qa-q { font-size: 12.5px; font-weight: bold; color: var(--warn); margin-bottom: 6px; }
+  .qa-a { font-size: 12.5px; color: #f2f2f7; background: rgba(100,210,255,0.08); padding: 8px; border-radius: 6px; margin-bottom: 6px; }
+  .qa-a-label { font-size: 11px; font-weight: bold; color: var(--ans); display: block; margin-bottom: 2px; }
+  .qa-links { display: flex; gap: 8px; flex-wrap: wrap; }
+  .qa-link { font-size: 11px; color: #64b5f6; text-decoration: none; }
+
+  .log-line { padding: 6px 0; border-bottom: 1px solid #26262b; }
+  .log-time { font-size: 11px; color: var(--sub); margin-right: 6px; }
+  .spk { font-size: 11px; padding: 1px 6px; border-radius: 4px; margin-right: 6px; cursor: pointer; font-weight: bold; }
+  .spk0 { background: #173654; color: #64b5f6; }
+  .spk1 { background: #472b14; color: #ffb74d; }
+  .interim { color: var(--sub); font-style: italic; font-size: 12px; margin-top: 6px; }
+
+  .footer { display: flex; gap: 8px; }
+  .f-btn {
+    flex: 1; background: var(--card2); color: var(--text); border: 1px solid var(--border);
+    padding: 9px; border-radius: 8px; font-size: 12.5px; cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+<div id="stealthHint">画面タップで解除</div>
+
+<div class="app">
+  <div class="header">
+    <div class="left-controls">
+      <button id="recBtn" type="button"><span class="btn-icon">●</span><span id="recBtnText">録音開始</span></button>
+      <span id="statusPill" class="status-pill"><span class="status-dot"></span><span id="statusText">停止中</span></span>
+    </div>
+    <div class="right-controls">
+      <span id="netBadge" class="net-badge net-online">確認中</span>
+      <button class="btn-chip" id="stealthBtn" type="button">暗転</button>
+    </div>
+  </div>
+
+  <div class="panels">
+    <!-- 左/上：リアルタイムまとめ & 自動Q&A -->
+    <div class="panel">
+      <div class="panel-title">
+        <span>会話まとめ & 疑問への自動回答</span>
+        <span id="qaCount" style="color:var(--ans); font-size:12px;">0件</span>
+      </div>
+      <div class="scroll-box" id="qaScroll">
+        <div class="summary-card" id="summaryText">「録音開始」を押すと、会話の流れと疑問点への推測回答がここに表示されます。</div>
+        <div id="qaList"></div>
+      </div>
+    </div>
+
+    <!-- 右/下：会話タイムライン -->
+    <div class="panel">
+      <div class="panel-title">
+        <span>会話タイムライン（話者タップ切替）</span>
+        <span id="logCount" style="color:var(--sub); font-size:12px;">0件</span>
+      </div>
+      <div class="scroll-box" id="logBox">
+        <div id="logEntries"></div>
+        <div class="interim" id="interimBox"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <button class="f-btn" id="copyAllBtn" type="button">まとめ＋Q&A＋ログをコピー</button>
+    <button class="f-btn" id="clearAllBtn" type="button">リセット</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRec) {
+    alert("このブラウザは音声認識非対応です。ChromeまたはSafariをご利用ください。");
+    return;
+  }
+
+  let recording = false;
+  let rec = null;
+  let logs = [];
+  let qaItems = [];
+  let lastTime = null;
+  let spkIndex = 0;
+  let isOnline = navigator.onLine;
+
+  const recBtn = document.getElementById("recBtn");
+  const recBtnText = document.getElementById("recBtnText");
+  const btnIcon = recBtn.querySelector(".btn-icon");
+  const statusPill = document.getElementById("statusPill");
+  const statusText = document.getElementById("statusText");
+  const netBadge = document.getElementById("netBadge");
+  const summaryText = document.getElementById("summaryText");
+  const qaList = document.getElementById("qaList");
+  const qaCount = document.getElementById("qaCount");
+  const logEntries = document.getElementById("logEntries");
+  const logCount = document.getElementById("logCount");
+  const interimBox = document.getElementById("interimBox");
+  const stealthBtn = document.getElementById("stealthBtn");
+
+  function updateNetStatus() {
+    isOnline = navigator.onLine;
+    netBadge.textContent = isOnline ? "オンライン" : "オフライン";
+    netBadge.className = "net-badge " + (isOnline ? "net-online" : "net-offline");
+  }
+  window.addEventListener("online", updateNetStatus);
+  window.addEventListener("offline", updateNetStatus);
+  updateNetStatus();
+
+  const fmtTime = (d) => {
+    const p = (n) => String(n).padStart(2, "0");
+    return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  };
+
+  function setupSpeech() {
+    rec = new SpeechRec();
+    rec.lang = "ja-JP";
+    rec.continuous = true;
+    rec.interimResults = true;
+
+    rec.onresult = (e) => {
+      let interim = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const txt = e.results[i][0].transcript.trim();
+        if (!txt) continue;
+        if (e.results[i].isFinal) {
+          handleUtterance(txt);
+        } else {
+          interim += txt;
+        }
+      }
+      interimBox.textContent = interim ? `認識中: ${interim}` : "";
+    };
+
+    rec.onend = () => {
+      if (recording) {
+        try { rec.start(); } catch (_) {}
+      }
+    };
+  }
+
+  function handleUtterance(text) {
+    const now = new Date();
+    if (lastTime && (now - lastTime) > 2600) {
+      spkIndex = (spkIndex + 1) % 2;
+    }
+    lastTime = now;
+
+    const item = { time: now, timeStr: fmtTime(now), spk: spkIndex, text };
+    logs.push(item);
+
+    updateLiveSummary();
+    renderLogs();
+    detectAndAnswer(item);
+  }
+
+  async function detectAndAnswer(item) {
+    const t = item.text;
+    const isQuestion = /[？?]|(って何|とは|かな|だろうか|でしょうか|何|なに|なぜ|なんで|いつ|どこ|だれ|誰|どうやって|どのくらい|どういう|意味)/.test(t);
+    const isAmbiguous = /(わからない|分からない|知らない|聞いたことない|なんだっけ|何だっけ|確認|曖昧|不明)/.test(t);
+
+    if (!isQuestion && !isAmbiguous) return;
+
+    const keyword = extractKeyword(t);
+    if (!keyword || qaItems.some(q => q.keyword === keyword)) return;
+
+    const qaObj = {
+      id: Date.now() + Math.random(),
+      timeStr: item.timeStr,
+      original: t,
+      keyword,
+      answer: isOnline ? "回答候補を確認中..." : "オフラインのため自動検索できません",
+      sourceUrl: ""
+    };
+
+    qaItems.unshift(qaObj);
+    if (qaItems.length > 15) qaItems.pop();
+    renderQA();
+
+    if (!isOnline) return;
+
+    try {
+      const answerData = await fetchAnswerFromWeb(keyword);
+      qaObj.answer = answerData.summary;
+      qaObj.sourceUrl = answerData.url;
+    } catch (_) {
+      qaObj.answer = `「${keyword}」の直接要約は見つかりませんでした。下のGoogle検索からご確認ください。`;
+    }
+    renderQA();
+  }
+
+  function extractKeyword(text) {
+    const m = text.match(/([一-龠ァ-ヶーa-zA-Z0-9]{2,20})(?:って何|とは|ってなんだ|ってなに|の意味|ってどういう)/);
+    if (m && m[1]) return m[1];
+
+    const tokens = text.match(/[一-龠ァ-ヶーa-zA-Z0-9]{2,}/g) || [];
+    const stopWords = new Set(["これ", "それ", "あれ", "どれ", "なん", "なに", "なぜ", "なんで", "どう", "いつ", "どこ", "だれ", "誰", "意味", "確認", "不明", "曖昧", "ちょっと", "なんか"]);
+    const filtered = tokens.filter(w => !stopWords.has(w));
+    return filtered.slice(0, 2).join(" ");
+  }
+
+  async function fetchAnswerFromWeb(keyword) {
+    const searchUrl = `https://ja.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(keyword)}&format=json&origin=*&srlimit=1`;
+    const sRes = await fetch(searchUrl);
+    const sData = await sRes.json();
+    const hit = sData?.query?.search?.[0];
+
+    if (hit) {
+      const title = hit.title;
+      const sumUrl = `https://ja.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`;
+      const sumRes = await fetch(sumUrl);
+      if (sumRes.ok) {
+        const sumData = await sumRes.json();
+        if (sumData.extract) {
+          const shortText = sumData.extract.length > 160
+            ? sumData.extract.slice(0, 160) + "..."
+            : sumData.extract;
+          return {
+            summary: `【${title}】${shortText}`,
+            url: sumData.content_urls?.desktop?.page || `https://ja.wikipedia.org/wiki/${encodeURIComponent(title)}`
+          };
+        }
+      }
+    }
+
+    const ddgUrl = `https://api.duckduckgo.com/?q=${encodeURIComponent(keyword)}&format=json&no_html=1&skip_disambig=1`;
+    const dRes = await fetch(ddgUrl);
+    const dData = await dRes.json();
+    if (dData.AbstractText) {
+      return {
+        summary: dData.AbstractText.slice(0, 160),
+        url: dData.AbstractURL || ""
+      };
+    }
+
+    return {
+      summary: `「${keyword}」に関する定型解説が見つかりませんでした。下の検索リンクから詳細を確認できます。`,
+      url: ""
+    };
+  }
+
+  function updateLiveSummary() {
+    if (logs.length === 0) return;
+    const recent = logs.slice(-4).map(l => `・${l.text}`).join("\n");
+    const allStr = logs.map(l => l.text).join(" ");
+    const tokens = allStr.match(/[一-龠ァ-ヶー]{2,}|[A-Za-z0-9]{2,}/g) || [];
+    const counts = {};
+    tokens.forEach(w => { counts[w] = (counts[w] || 0) + 1; });
+    const keywords = Object.entries(counts)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([k]) => k);
+
+    summaryText.textContent =
+`【会話のリアルタイムまとめ（${logs[0].timeStr}〜${logs[logs.length - 1].timeStr} / ${logs.length}発言）】
+話題のキーワード: ${keywords.length ? keywords.join(" / ") : "抽出中"}
+
+直近の会話内容:
+${recent}`;
+  }
+
+  function renderQA() {
+    qaCount.textContent = `${qaItems.length}件`;
+    if (qaItems.length === 0) {
+      qaList.innerHTML = `<div style="color:var(--sub); font-size:12px;">会話中に疑問が出ると、ここに疑問点と推測される答えが自動で表示されます。</div>`;
+      return;
+    }
+
+    qaList.innerHTML = qaItems.map(q => {
+      const gUrl = `https://www.google.com/search?q=${encodeURIComponent(q.keyword)}`;
+      return `
+        <div class="qa-card">
+          <div class="qa-time">${q.timeStr} 検出（キーワード: ${esc(q.keyword)}）</div>
+          <div class="qa-q">今の会話での疑問点：${esc(q.original)}</div>
+          <div class="qa-a">
+            <span class="qa-a-label">この疑問に対する答えはおそらくこちらです：</span>
+            ${esc(q.answer)}
+          </div>
+          <div class="qa-links">
+            <a class="qa-link" href="${gUrl}" target="_blank" rel="noopener noreferrer">Googleで詳しく見る ↗</a>
+            ${q.sourceUrl ? `<a class="qa-link" href="${q.sourceUrl}" target="_blank" rel="noopener noreferrer">出典ページ ↗</a>` : ""}
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  function renderLogs() {
+    logCount.textContent = `${logs.length}件`;
+    logEntries.innerHTML = logs.map((l, idx) => `
+      <div class="log-line">
+        <span class="log-time">${l.timeStr}</span>
+        <span class="spk spk${l.spk}" onclick="switchSpk(${idx})">話者${l.spk === 0 ? "A" : "B"}</span>
+        <span>${esc(l.text)}</span>
+      </div>
+    `).join("");
+    const box = document.getElementById("logBox");
+    box.scrollTop = box.scrollHeight;
+  }
+
+  window.switchSpk = (idx) => {
+    logs[idx].spk = logs[idx].spk === 0 ? 1 : 0;
+    renderLogs();
+  };
+
+  function startRec() {
+    if (!rec) setupSpeech();
+    recording = true;
+    recBtn.classList.add("active");
+    btnIcon.textContent = "■";
+    recBtnText.textContent = "録音停止";
+    statusPill.classList.add("active");
+    statusText.textContent = "録音中";
+    try { rec.start(); } catch (_) {}
+  }
+
+  function stopRec() {
+    recording = false;
+    if (rec) rec.stop();
+    recBtn.classList.remove("active");
+    btnIcon.textContent = "●";
+    recBtnText.textContent = "録音開始";
+    statusPill.classList.remove("active");
+    statusText.textContent = "停止中";
+    interimBox.textContent = "";
+  }
+
+  recBtn.addEventListener("click", () => recording ? stopRec() : startRec());
+
+  stealthBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    document.body.classList.add("stealth");
+  });
+  document.body.addEventListener("click", () => {
+    if (document.body.classList.contains("stealth")) {
+      document.body.classList.remove("stealth");
+    }
+  });
+
+  document.getElementById("copyAllBtn").addEventListener("click", () => {
+    const qaText = qaItems.map(q =>
+      `■ 疑問点 [${q.timeStr}]: ${q.original}\n  → 答え候補: ${q.answer}`
+    ).join("\n\n");
+    const fullLog = logs.map(l => `[${l.timeStr}] 話者${l.spk === 0 ? "A" : "B"}: ${l.text}`).join("\n");
+    const payload = `${summaryText.textContent}\n\n【疑問点と自動回答】\n${qaText || "なし"}\n\n【全会話ログ】\n${fullLog}`;
+    navigator.clipboard.writeText(payload).then(() => alert("まとめ・疑問と回答・会話ログをコピーしました。"));
+  });
+
+  document.getElementById("clearAllBtn").addEventListener("click", () => {
+    if (!confirm("すべての会話ログとQ&A履歴をリセットしますか？")) return;
+    logs = [];
+    qaItems = [];
+    lastTime = null;
+    spkIndex = 0;
+    summaryText.textContent = "リセットしました。「録音開始」を押すと自動で要約と回答が表示されます。";
+    logEntries.innerHTML = "";
+    interimBox.textContent = "";
+    renderLogs();
+    renderQA();
+  });
+
+  function esc(s) {
+    return s.replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  }
+
+  renderQA();
+})();
+</script>
+</body>
+</html>
