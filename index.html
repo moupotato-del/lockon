@@ -31,14 +31,13 @@
 
   .app { display: flex; flex-direction: column; height: 100%; max-width: 720px; width: 100%; margin: 0 auto; padding: 12px; gap: 10px; }
 
-  /* 上部コントロールバー（自然でわかりやすいサイズ感） */
+  /* 上部コントロールバー */
   .header {
     display: flex; justify-content: space-between; align-items: center; gap: 8px;
     padding-bottom: 8px; border-bottom: 1px solid var(--border);
   }
   .left-controls { display: flex; align-items: center; gap: 10px; }
 
-  /* わかりやすいけど控えめな録音ボタン */
   #recBtn {
     background: var(--card2);
     color: var(--text);
@@ -61,7 +60,6 @@
     color: #ff8a8a;
   }
 
-  /* 小さな「録音中」バッジ */
   .status-pill {
     display: inline-flex;
     align-items: center;
@@ -133,11 +131,12 @@
   .spk1 { background: #472b14; color: #ffb74d; }
   .interim { color: var(--sub); font-style: italic; font-size: 12px; margin-top: 6px; }
 
-  .footer { display: flex; gap: 8px; }
+  .footer { display: flex; gap: 8px; flex-wrap: wrap; }
   .f-btn {
-    flex: 1; background: var(--card2); color: var(--text); border: 1px solid var(--border);
+    flex: 1; min-width: 110px; background: var(--card2); color: var(--text); border: 1px solid var(--border);
     padding: 9px; border-radius: 8px; font-size: 12.5px; cursor: pointer;
   }
+  .f-btn:hover { background: #2c2c32; }
 </style>
 </head>
 <body>
@@ -183,7 +182,8 @@
   </div>
 
   <div class="footer">
-    <button class="f-btn" id="copyAllBtn" type="button">まとめ＋Q&A＋ログをコピー</button>
+    <button class="f-btn" id="copyAllBtn" type="button">コピー</button>
+    <button class="f-btn" id="deleteHistoryBtn" type="button">履歴削除</button>
     <button class="f-btn" id="clearAllBtn" type="button">リセット</button>
   </div>
 </div>
@@ -423,6 +423,18 @@ ${recent}`;
     renderLogs();
   };
 
+  function clearHistoryData() {
+    logs = [];
+    qaItems = [];
+    lastTime = null;
+    spkIndex = 0;
+    summaryText.textContent = "履歴を削除しました。新しい会話が始まると自動で要約と回答が表示されます。";
+    logEntries.innerHTML = "";
+    interimBox.textContent = "";
+    renderLogs();
+    renderQA();
+  }
+
   function startRec() {
     if (!rec) setupSpeech();
     recording = true;
@@ -466,17 +478,13 @@ ${recent}`;
     navigator.clipboard.writeText(payload).then(() => alert("まとめ・疑問と回答・会話ログをコピーしました。"));
   });
 
+  document.getElementById("deleteHistoryBtn").addEventListener("click", () => {
+    clearHistoryData();
+  });
+
   document.getElementById("clearAllBtn").addEventListener("click", () => {
     if (!confirm("すべての会話ログとQ&A履歴をリセットしますか？")) return;
-    logs = [];
-    qaItems = [];
-    lastTime = null;
-    spkIndex = 0;
-    summaryText.textContent = "リセットしました。「録音開始」を押すと自動で要約と回答が表示されます。";
-    logEntries.innerHTML = "";
-    interimBox.textContent = "";
-    renderLogs();
-    renderQA();
+    clearHistoryData();
   });
 
   function esc(s) {
@@ -488,5 +496,3 @@ ${recent}`;
 </script>
 </body>
 </html>
-
-
